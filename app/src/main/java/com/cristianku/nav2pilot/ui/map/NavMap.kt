@@ -80,6 +80,7 @@ data class MapColors(
 @Composable
 fun NavMap(
     state: MainUiState,
+    zoomSteps: Int,
     darkTheme: Boolean,
     insets: MapInsets,
     colors: MapColors,
@@ -174,6 +175,7 @@ fun NavMap(
         modifier = modifier,
         update = {
             holder.state = state
+            holder.zoomSteps = zoomSteps
             holder.preview = preview
             holder.parkingNow = parkingNow
             holder.styleKey = styleKey(state, darkTheme)
@@ -199,6 +201,8 @@ private class MapHolder {
     var fitted: FitKey? = null
     var recenterSeen = 0
     var centeredOnce = false
+    var zoomSteps = 0
+    var zoomStepsSeen = 0
 }
 
 /** The camera moves again only when one of these changes, not when a route is picked. */
@@ -249,6 +253,12 @@ private fun render(holder: MapHolder, context: Context) {
     val style = map.style ?: return
     drawData(style, state, holder, context)
     moveCamera(holder, map, state, context)
+    // Apply all taps since the last render, even if Compose combined them into one update.
+    val zoomBy = holder.zoomSteps - holder.zoomStepsSeen
+    if (zoomBy != 0) {
+        holder.zoomStepsSeen = holder.zoomSteps
+        map.moveCamera(CameraUpdateFactory.zoomBy(zoomBy.toDouble()))
+    }
 }
 
 private fun styleBuilder(key: String, mapboxToken: String): Style.Builder {

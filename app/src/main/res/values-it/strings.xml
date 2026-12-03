@@ -1,6 +1,8 @@
 <resources>
     <string name="share_target_label">Invia al dispositivo comma</string>
     <string name="places_menu">Punti di interesse</string>
+    <string name="map_zoom_in">Ingrandisci la mappa</string>
+    <string name="map_zoom_out">Riduci la mappa</string>
     <string name="places_shown">Visibile sulla mappa</string>
     <string name="places_hide">Nascondi i punti di interesse</string>
     <string name="places_fuel">Distributori</string>

@@ -59,6 +59,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -237,6 +238,7 @@ fun MapScreen(
     var searchEditing by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var seenVoice by rememberSaveable { mutableIntStateOf(0) }
+    var zoomSteps by remember { mutableIntStateOf(0) }
     var panelSizePx by remember { mutableIntStateOf(0) }
     var previewSizePx by remember { mutableIntStateOf(0) }
     // read only when a category is picked, so a moving map does not recompose the screen
@@ -348,6 +350,7 @@ fun MapScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         NavMap(
             state = state,
+            zoomSteps = zoomSteps,
             preview = tappedPlace,
             parkingNow = parkingNow,
             darkTheme = darkTheme,
@@ -552,45 +555,55 @@ fun MapScreen(
                 }
             }
 
-            // along the bottom: favorites, the car, recentre; hidden with a destination (the panel is enough) and
-            // while typing (they would sit on the keyboard, over the results)
+            // Keep the zoom buttons above the GPS button, without using space in the bottom row.
+            // These controls are hidden with a destination or while typing.
+            val stackedZoomHeight = with(density) { (statusBarPx + navigationBarPx).toDp() } +
+                topBarHeight + BOTTOM_ROW_HEIGHT + (MAP_BUTTON_SIZE + ZOOM_BUTTON_GAP) * 2
+            val stackedZoom = maxHeight >= stackedZoomHeight
             AnimatedVisibility(
                 visible = !hasDestination && !searchEditing && tappedPlace == null,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MapButton(
-                        painter = rememberVectorPainter(Icons.Filled.Favorite),
-                        description = "Favorites",
-                        onClick = actions.onOpenFavorites,
+                    MapZoomButtons(
+                        stacked = stackedZoom,
+                        onZoom = { zoomSteps += it },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = MAP_BUTTON_SIZE + ZOOM_BUTTON_GAP),
                     )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        carButton()
+                        MapButton(
+                            painter = rememberVectorPainter(Icons.Filled.Favorite),
+                            description = "Favorites",
+                            onClick = actions.onOpenFavorites,
+                        )
+                        Box(
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            carButton()
+                        }
+                        MapButton(
+                            painter = painterResource(R.drawable.ic_my_location),
+                            description = "Show my position",
+                            onClick = {
+                                if (hasLocationPermission(context)) {
+                                    actions.onRefreshMyLocation(true)
+                                } else {
+                                    requestLocation()
+                                }
+                            },
+                        )
                     }
-                    MapButton(
-                        painter = painterResource(R.drawable.ic_my_location),
-                        description = "Show my position",
-                        onClick = {
-                            if (hasLocationPermission(context)) {
-                                actions.onRefreshMyLocation(true)
-                            } else {
-                                requestLocation()
-                            }
-                        },
-                    )
                 }
             }
             tappedPlace?.let { place ->
@@ -744,6 +757,28 @@ private fun MapButton(
             } else {
                 Icon(painter, contentDescription = description, modifier = Modifier.size(24.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun MapZoomButtons(stacked: Boolean, onZoom: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val zoomIn: @Composable () -> Unit = {
+        MapButton(rememberVectorPainter(Icons.Filled.Add), stringResource(R.string.map_zoom_in), { onZoom(1) })
+    }
+    val zoomOut: @Composable () -> Unit = {
+        MapButton(painterResource(R.drawable.ic_remove), stringResource(R.string.map_zoom_out), { onZoom(-1) })
+    }
+    if (stacked) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(ZOOM_BUTTON_GAP)) {
+            zoomIn()
+            zoomOut()
+        }
+    } else {
+        // Keep both buttons above GPS on short car displays without covering the places menu.
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(ZOOM_BUTTON_GAP)) {
+            zoomIn()
+            zoomOut()
         }
     }
 }
@@ -1915,6 +1950,7 @@ object RouteFormatting {
 }
 
 private val MAP_BUTTON_SIZE = 52.dp
+private val ZOOM_BUTTON_GAP = 8.dp
 private val TOP_BAR_HEIGHT = 68.dp
 private const val WIDE_PANEL_FRACTION = 0.32f
 private val WIDE_PANEL_MIN_WIDTH = 270.dp
