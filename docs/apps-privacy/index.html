@@ -316,7 +316,7 @@
   <li><strong>Live parking.</strong> When you show parking on the map or view a saved car park in Favorites, the app can request public counts for that region: Basel-Stadt, Stadt Zürich, Stadt St.Gallen, MobiData BW, Nantes Métropole, Open Data Hub (South Tyrol), AMT3 (Verona), City of Asheville (Amazon S3), Hong Kong Transport Department or Singapore’s HDB (data.gov.sg). City feeds are requested as a whole. MobiData receives the boundaries of a coarse one-degree tile, not precise coordinates. Providers see the connection’s IP address and can infer the region. These requests contain no GPS position, favorite names or list, account token or device identifier. The car park’s identifier is saved on the phone when available; counts are matched on the phone, not stored with favorites. Other favorites do not trigger parking requests.</li>
   <li><strong>Voice search.</strong> If you use an assistant or the dictation button, your assistant or phone’s speech service processes the voice request under its own privacy policy. Nav2Pilot receives the search text, not microphone audio, and looks it up as for a typed search.</li>
   <li><strong>Mapbox public token (optional).</strong> If you set up Mapbox, you paste the public token (<code>pk.…</code>) of your own Mapbox account. The app checks it with Mapbox, stores it on the phone, encrypted, and uses it for the route map. It also sends it to your selected comma device: after you save it and before every destination. Compatible devices use it to compute their own routes with Mapbox.</li>
-  <li><strong>Phone location (optional).</strong> Used for the route preview, which requires a Mapbox token, to find what you search for near you first, and on the Android Auto screen to list the favorites nearest first and to find places nearby. See “Location” below.</li>
+  <li><strong>Phone location (optional).</strong> Used to show where you are on the map, for the route preview (which requires a Mapbox token), to find what you search for near you first, and on the Android Auto screen to list the favorites nearest first and to find places nearby. See “Location” below.</li>
   <li><strong>Search text and shared links.</strong> Names and addresses you type, and text or links you share with the app, are used to find the place. While you type, the text is looked up after a short pause to show suggestions. See “Services the app contacts”.</li>
   <li><strong>Points of interest (optional).</strong> When you pick a category in the points-of-interest menu (fuel stations, parking and so on), the app sends that category and the boundaries of the part of the map you are looking at (on the Android Auto screen, an area about 20 km wide centred on your position) to a public Overpass server, which answers with the matching places from OpenStreetMap; if no Overpass server answers, the category and a circle around the middle of that area go to Photon instead. The places are shown on the map and are not saved.</li>
   <li><strong>Clipboard.</strong> The app reads the clipboard only when you tap a Paste button (for a link or a token).</li>
@@ -326,11 +326,11 @@
 
 <h4>Location</h4>
 <ul>
-  <li>The app asks for location access only when it needs to show a route preview, that is, when a Mapbox token is set up and a destination is selected. You can grant approximate or precise location.</li>
+  <li>The app asks for location access to show where you are and to center the map on your position. You can grant approximate or precise location.</li>
   <li>On the Android Auto screen the app uses the access already granted on the phone, while the car screen is open: to list the favorites nearest first (computed on the phone, nothing is sent), to look for what you search for near you first, and, when you open Nearby and pick a category, to look for places around you on an Overpass server or on Photon (see below).</li>
-  <li>The app reads the position once per route calculation or Nearby search, only while you use it. It reuses a position the phone already has if it is less than 2 minutes old; otherwise it waits up to 15 seconds for a new one. For a search it only uses the last position the phone already has, of any age, without asking for a new one. It does not request background location and does not track you continuously.</li>
+  <li>While the phone map is open in the foreground, the app updates the position marker on the phone. A route calculation or Nearby search can ask the phone for a recent position. For text search the app uses the last known position without requesting a new one. The app does not request background location or record a history of your movements.</li>
   <li>The position is sent to Mapbox, together with the stops and the destination, to compute the route preview. The app does not save the position and does not send it to comma or to your comma device. However, waypoints taken along a route you picked (see above) follow that route, which starts from your position.</li>
-  <li>Without location access the app keeps working; only the route preview and the places nearby on the Android Auto screen are unavailable, and searches look around the middle of the map, when it shows a region, instead of around you.</li>
+  <li>Without location access the app keeps working; the position marker, route preview and places nearby on the Android Auto screen are unavailable, and searches look around the middle of the map, when it shows a region, instead of around you.</li>
 </ul>
 
 <h4>Services the app contacts</h4>
@@ -365,7 +365,7 @@
 <h4>Permissions</h4>
 <ul>
   <li><strong>Internet</strong> and <strong>network state</strong>: to contact the services above and to check the connection before downloading map images.</li>
-  <li><strong>Approximate / precise location</strong>: for the route preview and the Android Auto screen, as described above.</li>
+  <li><strong>Approximate / precise location</strong>: for the position marker, route preview and the Android Auto screen, as described above.</li>
 </ul>
 <p>You can revoke location access at any time in Android: Settings → Apps → Nav2Pilot → Permissions.</p>
 
