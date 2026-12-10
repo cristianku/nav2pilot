@@ -38,8 +38,7 @@ import kotlinx.coroutines.launch
 private enum class Artwork { COVERAGE, PARKING, PREVIEW, SHORTCUTS }
 private data class Slide(val label: Int, val title: Int, val body: Int, val art: Artwork)
 private val slides = listOf(
-    Slide(R.string.news_coverage_label, R.string.news_coverage_title, R.string.news_coverage_body, Artwork.COVERAGE),
-    Slide(R.string.news_parking_label, R.string.news_parking_title, R.string.news_parking_body, Artwork.PARKING),
+    Slide(R.string.news_location_label, R.string.news_location_title, R.string.news_location_body, Artwork.PREVIEW),
     Slide(R.string.news_explore_label, R.string.news_explore_title, R.string.news_explore_body, Artwork.PREVIEW),
     Slide(R.string.news_search_label, R.string.news_search_title, R.string.news_search_body, Artwork.SHORTCUTS),
 )

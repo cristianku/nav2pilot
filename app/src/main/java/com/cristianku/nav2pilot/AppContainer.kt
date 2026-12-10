@@ -18,6 +18,7 @@ import com.cristianku.nav2pilot.mapbox.MapboxTokenVerifier
 import com.cristianku.nav2pilot.mapbox.RoutePlanning
 import com.cristianku.nav2pilot.net.UrlConnectionHttpClient
 import com.cristianku.nav2pilot.places.OverpassPlaces
+import com.cristianku.nav2pilot.places.ParkingAvailability
 import com.cristianku.nav2pilot.places.PhotonPlaces
 import com.cristianku.nav2pilot.places.PlaceInfoLookup
 import com.cristianku.nav2pilot.resolve.DestinationResolver
@@ -59,7 +60,8 @@ class AppContainer(context: Context) {
     // opening hours, phone and website of the search results, from the same servers
     val placeInfo = PlaceInfoLookup(httpClient, ioDispatcher)
     val placeMedia = com.cristianku.nav2pilot.places.PlaceMedia(httpClient, ioDispatcher)
-    val parking = com.cristianku.nav2pilot.places.ParkingAvailability(httpClient, ioDispatcher)
+    // The free app searches for car parks independently; it has no live-count provider.
+    val parking: ParkingAvailability? = null
     val favoritesRepository = FavoritesRepository(dataStore)
     val deviceRepository = DeviceRepository(dataStore)
 

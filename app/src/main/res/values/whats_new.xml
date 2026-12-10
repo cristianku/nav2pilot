@@ -8,6 +8,9 @@
     <string name="news_back">Back</string>
     <string name="news_next">Next</string>
     <string name="news_done">Done</string>
+    <string name="news_location_label">Location on the map</string>
+    <string name="news_location_title">See where you are as you move</string>
+    <string name="news_location_body">The blue dot updates while the map is open. Tap the location button to center on a recent position. If there is no recent reading, the app tells you instead of jumping to an old location.</string>
     <string name="news_counter">%1$d of %2$d</string>
     <string name="news_explore_label">On the map</string>
     <string name="news_explore_title">Take a look before you go</string>

@@ -168,35 +168,9 @@ booking URL listed in OpenStreetMap. Where available, **Call** opens the dialer 
 opens the regular site; neither is presented as a confirmed reservation. Tap another pin to compare:
 your destination and stops only change if you choose **Go here** or **Add as stop**. Sending is a separate action.
 
-Parking locations come from OpenStreetMap worldwide. **P 12** means a provider recently reported 12 free car
-spaces; a plain **P** means no confirmed count. Tap to see total capacity (if known), source and local update
-time. Green means available, orange means 5 or fewer free spaces or at most 10% of capacity, red means a
-confirmed zero. Gray **P** means no recent reliable count; **P ×** means closed. Selecting a pin adds an
-outline without changing its status color. The same counts refresh on the map and in visible parking
-favorite rows, even with the map layer off. Neither an old reading nor the capacity of an unmonitored car
-park is used as its vacancy count.
-
-Live coverage depends on the operator. Current data sources:
-
-- Switzerland: [Basel-Stadt](https://data.bs.ch/explore/dataset/100088/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)),
-  [Stadt Zürich, Parkleitsystem](https://data.stadt-zuerich.ch/dataset/parkleitsystem) (CC0) and [Stadt St.Gallen, PLS](https://daten.stadt.sg.ch/explore/dataset/freie-parkplatze-in-der-stadt-stgallen-pls/).
-- Germany: [MobiData BW®, participating operators and data sources](https://api.mobidata-bw.de/park-api/api/public/v3/sources).
-- France: [Nantes Métropole](https://data.nantesmetropole.fr/explore/dataset/244400404_parkings-publics-nantes-disponibilites/) (ODbL; counts for short-stay customers).
-- Italy: [Open Data Hub Mobility](https://opendatahub.com/datasets/) and participating South Tyrol operators.
-  In Verona, [AMT3](https://www.amt3.it/) publishes counts for passenger cars, joined by facility ID to
-  [Comune di Verona](https://www.comune.verona.it/Amministrazione/Documenti-e-dati/Dataset/Parcheggi-a-Verona)
-  and [Visit Verona (San Zeno)](https://www.visitverona.it/it/luoghi/parcheggio-san-zeno) locations.
-  We discard counts older than five minutes or inconsistent with the reported total and occupancy.
-- USA: [City of Asheville and Buncombe County](https://wheresparking.ashevillenc.gov/), using the timestamp of the published snapshot.
-- Hong Kong: [Transport Department via DATA.GOV.HK](https://data.gov.hk/en-data/dataset/hk-td-tis_7-real-time-parking-vacancy-data) (exact private-car counts only).
-- Singapore: [HDB car park availability](https://data.gov.sg/datasets/d_ca933a644e55d34fe21f28b8052fac63/view)
-  and [HDB car park information](https://data.gov.sg/datasets/d_23f946fa557947f93a8043bbef41dd09/view),
-  under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
-
-`scripts/update-parking-directories.py` rebuilds the bundled facility IDs and positions for Singapore (HDB)
-and [Zurich (Stadt Zürich)](https://www.stadt-zuerich.ch/geodaten/download/Oeffentlich_zugaengliche_Parkhaeuser).
-
-<img src="docs/screenshots/parking-details-basel.png" width="270" alt="Expanded Parkhaus Anfos card with the drag handle, favorite heart, reported availability and visitor reviews section."> <img src="docs/screenshots/parking-favorites-basel.png" width="270" alt="Parkhaus Anfos saved in Favorites with 155 free spaces reported at the time of the screenshot.">
+Parking locations come from OpenStreetMap worldwide and can be saved in Favorites. In the open-source build
+a **P** pin identifies a car park, not its availability. Capacity, if known, means all spaces, not free spaces.
+This build does not query car park operators for live counts.
 
 Map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [OpenFreeMap](https://openfreemap.org/).
 

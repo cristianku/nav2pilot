@@ -8,6 +8,9 @@
     <string name="news_back">Indietro</string>
     <string name="news_next">Avanti</string>
     <string name="news_done">Fine</string>
+    <string name="news_location_label">Posizione sulla mappa</string>
+    <string name="news_location_title">Vedi dove sei mentre ti sposti</string>
+    <string name="news_location_body">Il puntino blu si aggiorna mentre la mappa è aperta. Tocca il pulsante della posizione per centrare la mappa. Se manca una posizione recente, l’app te lo dice invece di spostarsi su una vecchia.</string>
     <string name="news_counter">%1$d di %2$d</string>
     <string name="news_explore_label">Sulla mappa</string>
     <string name="news_explore_title">Prima guarda, poi scegli</string>

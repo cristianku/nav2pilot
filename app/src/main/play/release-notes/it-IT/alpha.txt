@@ -1,0 +1,1 @@
+Il puntino blu si aggiorna mentre ti sposti. Il pulsante della posizione centra la mappa su un dato recente e ti avvisa se non lo trova. Puoi ancora cercare e salvare i parcheggi; in questa build non ci sono i conteggi live.

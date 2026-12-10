@@ -1,0 +1,1 @@
+The blue dot now updates as you move. The location button centers on a recent position and tells you when it cannot get one. You can still search for and save parking locations; this build does not show live counts.
