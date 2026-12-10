@@ -79,6 +79,7 @@ import kotlinx.coroutines.launch
 fun DevicesScreen(
     onWhatsNew: () -> Unit,
     onFeedback: () -> Unit,
+    onUpdate: (() -> Unit)?,
     state: MainUiState,
     devices: List<PairedDevice>,
     selectedDongleId: String,
@@ -143,7 +144,7 @@ fun DevicesScreen(
         }
         ConnectionCard(selectedDevice = selectedDevice, connection = state.connection)
 
-        AboutCard(onWhatsNew, onFeedback)
+        AboutCard(onWhatsNew, onFeedback, onUpdate)
     }
 
     val removing = deviceToRemove
@@ -626,7 +627,7 @@ private fun appVersion(context: Context): String {
 }
 
 @Composable
-private fun AboutCard(onWhatsNew: () -> Unit, onFeedback: () -> Unit) {
+private fun AboutCard(onWhatsNew: () -> Unit, onFeedback: () -> Unit, onUpdate: (() -> Unit)?) {
     val context = LocalContext.current
     val version = appVersion(context)
     Column(
@@ -652,6 +653,11 @@ private fun AboutCard(onWhatsNew: () -> Unit, onFeedback: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (onUpdate != null) {
+            TextButton(onClick = onUpdate) {
+                Text(androidx.compose.ui.res.stringResource(com.cristianku.nav2pilot.R.string.update_open))
+            }
+        }
         TextButton(onClick = onWhatsNew) {
             Text(androidx.compose.ui.res.stringResource(com.cristianku.nav2pilot.R.string.news_name))
         }

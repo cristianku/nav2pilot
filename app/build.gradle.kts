@@ -175,6 +175,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.google.android.play:app-update:2.1.0")
     // Full-screen map: MapLibre, the open source fork of the Mapbox map engine, on Maven Central with no token.
     // Base map from OpenFreeMap (free, no key), or Mapbox Streets raster tiles with the user's own public token,
     // so that Mapbox routes are shown on a Mapbox map.

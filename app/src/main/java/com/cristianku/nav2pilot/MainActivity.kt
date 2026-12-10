@@ -1,7 +1,10 @@
 package com.cristianku.nav2pilot
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -10,9 +13,19 @@ import androidx.compose.runtime.mutableStateOf
 import com.cristianku.nav2pilot.ui.MainViewModel
 import com.cristianku.nav2pilot.ui.Nav2PilotRoot
 import com.cristianku.nav2pilot.ui.theme.Nav2PilotTheme
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.UpdateAvailability
+
+internal fun AppUpdateInfo.newerVersionCode(installedVersionCode: Int): Int? {
+    if (updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) return null
+    return availableVersionCode().takeIf { it > installedVersionCode }
+}
 
 class MainActivity : ComponentActivity() {
     private val regularLaunch = mutableStateOf(false)
+    private val availableUpdate = mutableStateOf<Int?>(null)
+    private val playUpdates by lazy { AppUpdateManagerFactory.create(applicationContext) }
 
     private val viewModel: MainViewModel by viewModels {
         MainViewModel.factory((application as Nav2PilotApplication).container)
@@ -29,7 +42,27 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             Nav2PilotTheme {
-                Nav2PilotRoot(viewModel, regularLaunch.value)
+                Nav2PilotRoot(viewModel, regularLaunch.value, availableUpdate.value, ::openPlayStore)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        playUpdates.appUpdateInfo
+            .addOnSuccessListener(this) { availableUpdate.value = it.newerVersionCode(BuildConfig.VERSION_CODE) }
+            .addOnFailureListener(this) { availableUpdate.value = null }
+    }
+
+    private fun openPlayStore() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+                .setPackage("com.android.vending"))
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.update_store_unavailable, Toast.LENGTH_SHORT).show()
             }
         }
     }

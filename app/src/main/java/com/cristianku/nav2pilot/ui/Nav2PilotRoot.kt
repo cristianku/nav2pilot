@@ -8,15 +8,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -31,12 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cristianku.nav2pilot.BuildConfig
+import com.cristianku.nav2pilot.R
 import com.cristianku.nav2pilot.data.Favorite
 import com.cristianku.nav2pilot.model.Destination
 import com.cristianku.nav2pilot.model.PairedDevice
@@ -74,7 +82,12 @@ private fun findSelectedDevice(devices: List<PairedDevice>, selectedDongleId: St
 /** The map is the app; favorites come up in a sheet over it, the settings open as a page with a back arrow. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Nav2PilotRoot(viewModel: MainViewModel, regularLaunch: Boolean) {
+fun Nav2PilotRoot(
+    viewModel: MainViewModel,
+    regularLaunch: Boolean,
+    availableUpdate: Int?,
+    openPlayStore: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
@@ -86,6 +99,8 @@ fun Nav2PilotRoot(viewModel: MainViewModel, regularLaunch: Boolean) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("release_highlights", android.content.Context.MODE_PRIVATE) }
     var unseen by remember { mutableStateOf(prefs.getInt("seenVersion", 0) < BuildConfig.VERSION_CODE) }
+    val updatePrefs = remember(context) { context.getSharedPreferences("store_updates", android.content.Context.MODE_PRIVATE) }
+    var dismissedUpdate by remember { mutableStateOf(updatePrefs.getInt("dismissedVersion", 0)) }
     var replay by rememberSaveable { mutableStateOf(false) }
     val tester: TesterFeedback = androidx.lifecycle.viewmodel.compose.viewModel()
     // Only evaluate on an ordinary map launch, never while sharing, routing or finishing the new-edition tour.
@@ -223,6 +238,7 @@ fun Nav2PilotRoot(viewModel: MainViewModel, regularLaunch: Boolean) {
             DevicesScreen(
                 onWhatsNew = { replay = true },
                 onFeedback = tester::write,
+                onUpdate = if (availableUpdate != null) openPlayStore else null,
                 state = state,
                 devices = devices,
                 selectedDongleId = selectedDongleId,
@@ -245,6 +261,27 @@ fun Nav2PilotRoot(viewModel: MainViewModel, regularLaunch: Boolean) {
         Dialog(onDismissRequest = finishTour, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             WhatsNew(onClose = finishTour)
         }
+    }
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    if (availableUpdate != null && availableUpdate > dismissedUpdate &&
+        regularLaunch && !settingsOpen && !favoritesOpen && !replay && !keyboardVisible &&
+        state.destination == null && state.showSendTabRequest == 0 && state.voiceRequest == 0 &&
+        !state.resolving && state.choices.isEmpty() && !state.tokenDialogVisible && !state.mapboxDialogVisible &&
+        tester.screen == TesterFeedback.Screen.Hidden
+    ) {
+        val dismiss = {
+            dismissedUpdate = availableUpdate
+            updatePrefs.edit().putInt("dismissedVersion", availableUpdate).apply()
+        }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.update_available)) },
+            text = { Text(stringResource(R.string.update_play_message)) },
+            confirmButton = {
+                Button(onClick = { dismiss(); openPlayStore() }) { Text(stringResource(R.string.update_open)) }
+            },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.fb_later)) } },
+        )
     }
     TesterFeedbackDialog(tester)
 }
