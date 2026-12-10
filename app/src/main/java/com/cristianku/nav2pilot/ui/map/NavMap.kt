@@ -133,6 +133,11 @@ fun NavMap(
                     currentOnAreaChange(area)
                 }
             }
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    holder.centeredOnce = true
+                }
+            }
             map.addOnMapLongClickListener { point ->
                 currentOnLongPress(point.latitude, point.longitude)
                 true
@@ -196,6 +201,8 @@ private class MapHolder {
     var insets = MapInsets(0, 0, 0, 0)
     var colors = MapColors(0, 0, 0)
     var fitted: FitKey? = null
+    var overlays: OverlayKey? = null
+    var phonePosition: LatLng? = null
     var recenterSeen = 0
     var centeredOnce = false
 }
@@ -205,6 +212,14 @@ private data class FitKey(
     val routes: List<RoutePreview>,
     val destination: Destination?,
     val stops: List<Destination>,
+)
+
+private data class OverlayKey(
+    val plan: FitKey,
+    val selectedRouteIndex: Int,
+    val places: List<Place>,
+    val preview: Place?,
+    val parkingNow: Instant,
 )
 
 private fun styleKey(state: MainUiState, darkTheme: Boolean): String {
@@ -237,6 +252,8 @@ private fun render(holder: MapHolder, context: Context) {
         map.setStyle(styleBuilder(holder.styleKey, state.mapboxMapToken)) { style ->
             addOverlayLayers(style, context, holder.colors)
             holder.parkingIcons.clear()
+            holder.overlays = null
+            holder.phonePosition = null
             holder.styleLoaded = true
             render(holder, context)
         }
@@ -246,7 +263,17 @@ private fun render(holder: MapHolder, context: Context) {
         return
     }
     val style = map.style ?: return
-    drawData(style, state, holder, context)
+    val overlays = OverlayKey(FitKey(state.routes, state.destination, state.stops), state.selectedRouteIndex,
+        state.places, holder.preview, holder.parkingNow)
+    if (holder.overlays != overlays) {
+        holder.overlays = overlays
+        drawData(style, state, holder, context)
+    }
+    if (holder.phonePosition != state.phonePosition) {
+        holder.phonePosition = state.phonePosition
+        val feature = state.phonePosition?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) }
+        setFeatures(style, SOURCE_MY_LOCATION, listOfNotNull(feature))
+    }
     moveCamera(holder, map, state, context)
 }
 
@@ -379,13 +406,6 @@ private fun drawData(style: Style, state: MainUiState, holder: MapHolder, contex
         holder.parkingIcons.remove(unused)
     }
 
-    val position = mutableListOf<Feature>()
-    val origin = state.origin
-    if (origin != null) {
-        position.add(Feature.fromGeometry(Point.fromLngLat(origin.longitude, origin.latitude)))
-    }
-    setFeatures(style, SOURCE_MY_LOCATION, position)
-
     val pins = mutableListOf<Feature>()
     for (index in state.stops.indices) {
         val stop = state.stops[index]
@@ -416,15 +436,14 @@ private fun setFeatures(style: Style, sourceId: String, features: List<Feature>)
  * recentre button, and once at start when there is nothing else to show.
  */
 private fun moveCamera(holder: MapHolder, map: MapLibreMap, state: MainUiState, context: Context) {
-    val origin = state.origin
+    val position = state.phonePosition
 
-    if (state.recenterRequest != holder.recenterSeen) {
+    if (state.recenterRequest != holder.recenterSeen && position != null) {
         holder.recenterSeen = state.recenterRequest
-        if (origin != null) {
-            holder.centeredOnce = true
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(MapLatLng(origin.latitude, origin.longitude), MY_LOCATION_ZOOM))
-            return
-        }
+        holder.centeredOnce = true
+        val zoom = map.cameraPosition.zoom.coerceAtLeast(MY_LOCATION_ZOOM)
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(MapLatLng(position.latitude, position.longitude), zoom))
+        return
     }
 
     val fitKey = FitKey(state.routes, state.destination, state.stops)
@@ -437,9 +456,9 @@ private fun moveCamera(holder: MapHolder, map: MapLibreMap, state: MainUiState, 
         }
     }
 
-    if (!holder.centeredOnce && origin != null && state.destination == null) {
+    if (!holder.centeredOnce && position != null && state.destination == null) {
         holder.centeredOnce = true
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(MapLatLng(origin.latitude, origin.longitude), MY_LOCATION_ZOOM))
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(MapLatLng(position.latitude, position.longitude), MY_LOCATION_ZOOM))
     }
 }
 

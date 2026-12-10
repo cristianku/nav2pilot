@@ -2,7 +2,11 @@ package com.cristianku.nav2pilot.ui
 
 import com.cristianku.nav2pilot.data.DeviceRepository
 import com.cristianku.nav2pilot.data.FavoritesRepository
+import com.cristianku.nav2pilot.location.LocationProvider
+import com.cristianku.nav2pilot.mapbox.MapboxDirections
+import com.cristianku.nav2pilot.mapbox.RoutePlanning
 import com.cristianku.nav2pilot.model.Destination
+import com.cristianku.nav2pilot.model.LatLng
 import com.cristianku.nav2pilot.model.PairedDevice
 import com.cristianku.nav2pilot.places.MapArea
 import com.cristianku.nav2pilot.places.PlaceInfoLookup
@@ -19,8 +23,14 @@ import com.cristianku.nav2pilot.transport.SunnylinkTransport
 import com.cristianku.nav2pilot.transport.TransportRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.json.JSONObject
 import org.junit.After
@@ -56,7 +66,10 @@ class MainViewModelTest {
     private val suggestions = FakePlaceSearch()
     private val search = FakePlaceSearch()
 
-    private fun createViewModel(placeInfoLookup: PlaceInfoLookup? = null): MainViewModel {
+    private fun createViewModel(
+        placeInfoLookup: PlaceInfoLookup? = null,
+        routePlanning: RoutePlanning? = null,
+    ): MainViewModel {
         val comma = CommaAthenaTransport(http, { tokenStore.load() }, dispatcher)
         return MainViewModel(
             resolver = DestinationResolver(ShortLinkResolver(http), search, dispatcher),
@@ -67,10 +80,55 @@ class MainViewModelTest {
             favoritesRepository = favoritesRepository,
             deviceRepository = deviceRepository,
             ioDispatcher = dispatcher,
+            routePlanning = routePlanning,
             suggestionSearch = suggestions,
             placeInfoLookup = placeInfoLookup,
             clock = { 1_000L },
         )
+    }
+
+    @Test
+    fun mapTracksThePhoneAndRecentersOnceOnlyOnAUsablePosition() = runTest(dispatcher) {
+        val fixes = MutableSharedFlow<LatLng>()
+        val location = object : LocationProvider {
+            override fun hasPermission() = true
+            override fun lastKnownLocation() = LatLng(1.0, 1.0)
+            override suspend fun currentLocation() = error("The map must not issue one-shot lookups")
+            override fun locationUpdates() = fixes
+        }
+        val vm = createViewModel(routePlanning = RoutePlanning(MapboxDirections(http, { null }, dispatcher), location))
+        val tracking = backgroundScope.launch(dispatcher) { vm.trackMyLocation() }
+        runCurrent()
+
+        vm.recenterMyLocation()
+        assertTrue(vm.uiState.value.locating)
+        assertEquals(0, vm.uiState.value.recenterRequest)
+        val initial = LatLng(47.55, 7.59)
+        fixes.emit(initial)
+        runCurrent()
+        assertEquals(initial, vm.uiState.value.phonePosition)
+        assertEquals(1, vm.uiState.value.recenterRequest)
+        assertFalse(vm.uiState.value.locating)
+
+        val next = LatLng(47.56, 7.61)
+        fixes.emit(next)
+        runCurrent()
+        assertEquals(next, vm.uiState.value.phonePosition)
+        assertEquals(1, vm.uiState.value.recenterRequest)
+        assertNull(vm.uiState.value.origin)
+
+        advanceTimeBy(5_001)
+        assertNull(vm.uiState.value.phonePosition)
+        vm.recenterMyLocation()
+        advanceTimeBy(10_001)
+        assertTrue(vm.uiState.value.locationUnavailable)
+        assertEquals(1, vm.uiState.value.recenterRequest)
+
+        fixes.emit(next)
+        runCurrent()
+        assertFalse(vm.uiState.value.locationUnavailable)
+        tracking.cancelAndJoin()
+        assertNull(vm.uiState.value.phonePosition)
     }
 
     @Test

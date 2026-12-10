@@ -9,10 +9,16 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
+import com.cristianku.nav2pilot.model.CoordinateRules
 import com.cristianku.nav2pilot.model.LatLng
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 /** The phone's position, used as the start of the route previews (the phone is normally in the car). */
 interface LocationProvider {
@@ -22,14 +28,15 @@ interface LocationProvider {
     /** Null when there is no permission or no fix. */
     suspend fun currentLocation(): LatLng?
 
+    /** Fresh phone positions while the foreground map is collecting. */
+    fun locationUpdates(): Flow<LatLng> = emptyFlow()
+
     /** The last position the phone knows, of any age, without waiting for a new one; null without one. */
     fun lastKnownLocation(): LatLng?
 }
 
 /**
- * One-shot location through the platform LocationManager (no Google Play services needed).
- *
- * A recent last known fix is reused; otherwise the first fix of any enabled provider wins.
+ * Foreground location through the platform LocationManager (no Google Play services needed).
  */
 class AndroidLocationProvider(context: Context) : LocationProvider {
     private val appContext = context.applicationContext
@@ -52,20 +59,7 @@ class AndroidLocationProvider(context: Context) : LocationProvider {
         if (!hasPermission()) {
             return null
         }
-        val lastKnown = freshestLastKnown()
-        if (lastKnown != null && ageMillis(lastKnown) < MAX_AGE_MILLIS) {
-            return toLatLng(lastKnown)
-        }
-
-        val fix = withTimeoutOrNull(FIX_TIMEOUT_MILLIS) { firstFix() }
-        if (fix != null) {
-            return toLatLng(fix)
-        }
-        // an older position is still a usable start for a preview
-        if (lastKnown != null) {
-            return toLatLng(lastKnown)
-        }
-        return null
+        return withTimeoutOrNull(FIX_TIMEOUT_MILLIS) { locationUpdates().firstOrNull() }
     }
 
     override fun lastKnownLocation(): LatLng? {
@@ -98,53 +92,55 @@ class AndroidLocationProvider(context: Context) : LocationProvider {
         return best
     }
 
-    @SuppressLint("MissingPermission")
-    private suspend fun firstFix(): Location? {
-        val providers = mutableListOf<String>()
-        for (provider in manager.getProviders(true)) {
-            if (provider != LocationManager.PASSIVE_PROVIDER) {
-                providers.add(provider)
+    @SuppressLint("MissingPermission") // checked again for every collection
+    override fun locationUpdates(): Flow<LatLng> = callbackFlow {
+        if (!hasPermission()) {
+            close()
+            return@callbackFlow
+        }
+
+        var last: Location? = null
+        fun accept(location: Location) {
+            if (ageMillis(location) !in 0..MAX_AGE_MILLIS || !location.hasAccuracy() ||
+                !CoordinateRules.isValid(location.latitude, location.longitude)
+            ) return
+            val previous = last
+            if (previous != null) {
+                if (location.elapsedRealtimeNanos <= previous.elapsedRealtimeNanos) return
+                // A fresh network fix must not replace a still-current, much more precise GPS fix.
+                if (ageMillis(previous) <= MAX_AGE_MILLIS &&
+                    location.accuracy > maxOf(100f, previous.accuracy * 2)
+                ) return
+            }
+            last = location
+            trySend(toLatLng(location))
+        }
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) = accept(location)
+
+            // needed on API < 30, where these are abstract
+            override fun onProviderEnabled(provider: String) {}
+
+            override fun onProviderDisabled(provider: String) {}
+
+            @Suppress("OVERRIDE_DEPRECATION") // deprecated, but abstract before API 29
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+        }
+        var requested = false
+        // Subscribe even to a disabled provider so re-enabling location resumes updates.
+        for (provider in manager.getProviders(false).filterNot { it == LocationManager.PASSIVE_PROVIDER }) {
+            try {
+                manager.requestLocationUpdates(provider, UPDATE_INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper())
+                requested = true
+            } catch (_: SecurityException) {
+                // e.g. GPS with only approximate location granted
+            } catch (_: IllegalArgumentException) {
+                // Provider vanished.
             }
         }
-        if (providers.isEmpty()) {
-            return null
-        }
-        return suspendCancellableCoroutine { continuation ->
-            val listener = object : LocationListener {
-                override fun onLocationChanged(location: Location) {
-                    manager.removeUpdates(this)
-                    if (continuation.isActive) {
-                        continuation.resume(location)
-                    }
-                }
-
-                // needed on API < 30, where these are abstract
-                override fun onProviderEnabled(provider: String) {}
-
-                override fun onProviderDisabled(provider: String) {}
-
-                @Suppress("OVERRIDE_DEPRECATION") // deprecated, but abstract before API 29
-                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-            }
-            var requested = false
-            for (provider in providers) {
-                try {
-                    manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
-                    requested = true
-                } catch (notAllowed: SecurityException) {
-                    // e.g. gps with only approximate location granted
-                } catch (unknown: IllegalArgumentException) {
-                    // provider vanished
-                }
-            }
-            if (!requested && continuation.isActive) {
-                continuation.resume(null)
-            }
-            continuation.invokeOnCancellation {
-                manager.removeUpdates(listener)
-            }
-        }
-    }
+        if (!requested) close()
+        awaitClose { manager.removeUpdates(listener) }
+    }.flowOn(Dispatchers.Main.immediate)
 
     private fun ageMillis(location: Location): Long {
         return (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000
@@ -155,8 +151,8 @@ class AndroidLocationProvider(context: Context) : LocationProvider {
     }
 
     companion object {
-        // a fix younger than this is reused instead of waiting for a new one
-        private const val MAX_AGE_MILLIS = 120_000L
+        private const val UPDATE_INTERVAL_MILLIS = 1_000L
+        private const val MAX_AGE_MILLIS = 3_000L
         private const val FIX_TIMEOUT_MILLIS = 15_000L
     }
 }

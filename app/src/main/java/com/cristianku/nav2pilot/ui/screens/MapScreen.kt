@@ -189,7 +189,8 @@ class MapActions(
     val onRemoveStop: (Int) -> Unit,
     val onSelectRoute: (Int) -> Unit,
     val onRefreshRoutes: () -> Unit,
-    val onRefreshMyLocation: (Boolean) -> Unit,
+    val trackMyLocation: suspend () -> Unit,
+    val onRecenterMyLocation: () -> Unit,
     val onLocationPermissionResult: (Boolean) -> Unit,
     val onShowMapboxDialog: () -> Unit,
     val onSaveMapboxToken: (String) -> Unit,
@@ -267,6 +268,15 @@ fun MapScreen(
     val haptics = LocalHapticFeedback.current
     // "none found" and the errors of the places, shown for a few seconds under the chips
     var placesNotice by remember { mutableStateOf("") }
+    var locationNotice by remember { mutableStateOf("") }
+    val notice = locationNotice.ifEmpty { placesNotice }
+    LaunchedEffect(state.locationUnavailable) {
+        locationNotice = if (state.locationUnavailable) "No recent position. Check that location is on and try again." else ""
+        if (locationNotice.isNotEmpty()) {
+            delay(NOTICE_MILLIS)
+            locationNotice = ""
+        }
+    }
 
     val hasDestination = state.destination != null
     val searchVisible = !hasDestination || searchShown || searchEditing
@@ -288,7 +298,7 @@ fun MapScreen(
         }
     }
 
-    val requestLocation = locationPermission(state = state, actions = actions)
+    val requestLocation = locationPermission(state = state, actions = actions, mapVisible = mapVisible)
 
     val statusBarPx = WindowInsets.statusBars.getTop(density)
     val navigationBarPx = WindowInsets.navigationBars.getBottom(density)
@@ -542,12 +552,12 @@ fun MapScreen(
                         )
                     }
                     AnimatedVisibility(
-                        visible = placesNotice.isNotEmpty(),
+                        visible = notice.isNotEmpty(),
                         enter = fadeIn() + slideInVertically { height -> -height / 2 },
                         exit = fadeOut(),
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     ) {
-                        MapNotice(text = placesNotice)
+                        MapNotice(text = notice)
                     }
                 }
             }
@@ -583,9 +593,10 @@ fun MapScreen(
                     MapButton(
                         painter = painterResource(R.drawable.ic_my_location),
                         description = "Show my position",
+                        busy = state.locating,
                         onClick = {
                             if (hasLocationPermission(context)) {
-                                actions.onRefreshMyLocation(true)
+                                actions.onRecenterMyLocation()
                             } else {
                                 requestLocation()
                             }
@@ -647,16 +658,16 @@ fun MapScreen(
 }
 
 /**
- * The location permission: asked once at start (the map opens on the phone's position, as in Google Maps) and
- * when the route preview needs it; then the position is read again whenever the app comes back.
+ * Ask for location permission once at start and collect fixes only while the permitted map is visible.
  * Returns what the recentre button calls without the permission: the dialog again, or the app settings once
  * Android no longer shows it.
  */
 @Composable
-private fun locationPermission(state: MainUiState, actions: MapActions): () -> Unit {
+private fun locationPermission(state: MainUiState, actions: MapActions, mapVisible: Boolean): () -> Unit {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var asked by rememberSaveable { mutableStateOf(false) }
+    var locationGranted by remember { mutableStateOf(hasLocationPermission(context)) }
     var fromButton by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         var granted = false
@@ -665,8 +676,9 @@ private fun locationPermission(state: MainUiState, actions: MapActions): () -> U
                 granted = true
             }
         }
-        if (granted) {
-            actions.onRefreshMyLocation(true)
+        locationGranted = granted
+        if (granted && fromButton) {
+            actions.onRecenterMyLocation()
         } else if (fromButton) {
             // "don't ask again": Android answers at once without a dialog, only the settings can change it
             openAppSettings(context)
@@ -677,9 +689,7 @@ private fun locationPermission(state: MainUiState, actions: MapActions): () -> U
     val permissions = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
 
     LaunchedEffect(Unit) {
-        if (hasLocationPermission(context)) {
-            actions.onRefreshMyLocation(false)
-        } else if (!asked) {
+        if (!locationGranted && !asked) {
             asked = true
             launcher.launch(permissions)
         }
@@ -691,17 +701,24 @@ private fun locationPermission(state: MainUiState, actions: MapActions): () -> U
         }
     }
 
-    // back from the app settings, or from another app: the position may have changed
+    // A permission changed in system settings must also start or stop tracking.
     val currentActions by rememberUpdatedState(actions)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && hasLocationPermission(context)) {
-                currentActions.onRefreshMyLocation(false)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                locationGranted = hasLocationPermission(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    LaunchedEffect(lifecycleOwner, locationGranted, mapVisible) {
+        if (locationGranted && mapVisible) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                currentActions.trackMyLocation()
+            }
         }
     }
 

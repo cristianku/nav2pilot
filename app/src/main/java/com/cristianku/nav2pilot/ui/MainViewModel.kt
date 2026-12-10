@@ -48,8 +48,13 @@ import com.cristianku.nav2pilot.places.ParkingAvailability
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.security.GeneralSecurityException
 
@@ -106,6 +111,10 @@ data class MainUiState(
     val routesLoading: Boolean = false,
     val routesMessage: String = "",
     val origin: LatLng? = null,
+    /** Live phone position, independent of the origin of an already calculated route. */
+    val phonePosition: LatLng? = null,
+    val locating: Boolean = false,
+    val locationUnavailable: Boolean = false,
     /** True while the preview waits for the location permission, which only the screen can ask for. */
     val locationPermissionNeeded: Boolean = false,
     /** Incremented when the map should be brought to front (share received, favorite picked). */
@@ -734,22 +743,33 @@ class MainViewModel(
         }
     }
 
-    /**
-     * The phone's position for the map ("you are here"); [recenter] also moves the map there. Nothing happens
-     * without the location permission, which only the screen can ask for.
-     */
-    fun refreshMyLocation(recenter: Boolean) {
-        val planning = routePlanning ?: return
-        if (!planning.location.hasPermission()) {
-            return
-        }
-        viewModelScope.launch {
-            val position = planning.location.currentLocation() ?: return@launch
-            var request = state.value.recenterRequest
-            if (recenter) {
-                request = request + 1
+    /** Collected only while the map is visible in the foreground. */
+    suspend fun trackMyLocation() {
+        val location = routePlanning?.location ?: return
+        try {
+            location.locationUpdates().collectLatest { position ->
+                state.update { it.copy(phonePosition = position, locationUnavailable = false) }
+                delay(5_000)
+                state.update { it.copy(phonePosition = null) }
             }
-            state.value = state.value.copy(origin = position, recenterRequest = request)
+        } finally {
+            state.update { it.copy(phonePosition = null) }
+        }
+    }
+
+    /** Center once on the live fix, or give the location service a few seconds to get one. */
+    fun recenterMyLocation() {
+        if (state.value.locating || routePlanning?.location?.hasPermission() != true) return
+        state.update { it.copy(locating = true, locationUnavailable = false) }
+        viewModelScope.launch {
+            val position = withTimeoutOrNull(10_000) { state.mapNotNull { it.phonePosition }.first() }
+            state.update {
+                it.copy(
+                    locating = false,
+                    locationUnavailable = position == null,
+                    recenterRequest = if (position != null) it.recenterRequest + 1 else it.recenterRequest,
+                )
+            }
         }
     }
 
